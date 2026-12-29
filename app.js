@@ -1,5 +1,6 @@
 const API_URL = "http://127.0.0.1:5000/api/hitung";
 const HURUF_MATRIKS = ["A", "B", "C", "D", "E", "F"];
+const EPS = 1e-12;
 
 const ANGGOTA_KELOMPOK_3 = [
   { nama: "Faozan Akbar A", nim: "552010125004", peran: "Ketua / Kalkulator & Logika" },
@@ -56,17 +57,125 @@ const MATERI_LEARNING = [
     pengertian: "Norma vektor menyatakan panjang atau besar suatu vektor. Cara menghitungnya adalah mengkuadratkan setiap komponen vektor, menjumlahkan semuanya, lalu menarik akar kuadratnya.",
     rumus: "Untuk vektor v = (x, y, z):\n||v|| = √(x² + y² + z²)",
     contoh: "Diketahui vektor A = (6, 5, 8).\nHitunglah norma vektor ||A|| !",
-    penyelesaian: "||A|| = √(6² + 5² + 8²)\n      = √(36 + 25 + 64)\n      = √125  (atau ≈ 11,18)"
+    penyelesaian: "||A|| = √(6² + 5² + 8²)\n      = √(36 + 25 + 64)\n      = √125"
   },
   {
     judul: "8. Jangkauan Titik (Jarak Antar Titik)",
     pengertian: "Jarak antara dua titik dihitung dengan mencari selisih setiap koordinat yang seletak, mengkuadratkan masing-masing selisih, menjumlahkannya, lalu menarik akar kuadratnya.",
     rumus: "Untuk titik A(x₁, y₁, z₁) dan B(x₂, y₂, z₂):\nd = √((x₂ - x₁)² + (y₂ - y₁)² + (z₂ - z₁)²)",
     contoh: "Diketahui titik A(6, 5, 8) dan B(8, -7, -3).\nHitunglah jarak d(A, B) !",
-    penyelesaian: "d = √((8 - 6)² + (-7 - 5)² + (-3 - 8)²)\n  = √((2)² + (-12)² + (-11)²)\n  = √(4 + 144 + 121)\n  = √269  (atau ≈ 16,40)"
+    penyelesaian: "d = √((8 - 6)² + (-7 - 5)² + (-3 - 8)²)\n  = √((2)² + (-12)² + (-11)²)\n  = √(4 + 144 + 121)\n  = √269"
   }
 ];
 
+/* ================= PECAHAN EKSAK (FRACTION) ================= */
+function gcdInt(a, b) {
+  let x = Math.abs(Math.trunc(a));
+  let y = Math.abs(Math.trunc(b));
+  while (y !== 0) {
+    const t = x % y;
+    x = y;
+    y = t;
+  }
+  return x || 1;
+}
+
+function makeFrac(num, den = 1) {
+  if (!Number.isFinite(num) || !Number.isFinite(den) || den === 0) {
+    throw new Error("Pecahan tidak valid (penyebut 0).");
+  }
+  if (Math.abs(num) < EPS && Number.isInteger(num) && Number.isInteger(den)) {
+    return { n: 0, d: 1 };
+  }
+
+  if (!Number.isInteger(num) || !Number.isInteger(den)) {
+    const val = num / den;
+    if (Math.abs(val) < EPS) return { n: 0, d: 1 };
+    const sign = val < 0 ? -1 : 1;
+    const absVal = Math.abs(val);
+
+    let h1 = 1, h0 = 0, k1 = 0, k0 = 1;
+    let b = absVal;
+    for (let i = 0; i < 40; i++) {
+      const a = Math.floor(b);
+      const h2 = a * h1 + h0;
+      const k2 = a * k1 + k0;
+      if (k2 > 1000000) break;
+      h0 = h1; h1 = h2;
+      k0 = k1; k1 = k2;
+      if (Math.abs(absVal - h1 / k1) < 1e-9) break;
+      b = 1 / (b - a);
+    }
+    return { n: sign * h1, d: k1 };
+  }
+
+  let n = num;
+  let d = den;
+  if (d < 0) {
+    n = -n;
+    d = -d;
+  }
+  const g = gcdInt(n, d);
+  return { n: n / g, d: d / g };
+}
+
+function toFrac(v) {
+  if (v && typeof v === "object" && "n" in v && "d" in v) {
+    return makeFrac(v.n, v.d);
+  }
+  return makeFrac(Number(v), 1);
+}
+
+const isZeroFrac = (f) => toFrac(f).n === 0;
+const fracToNum = (f) => {
+  const x = toFrac(f);
+  return x.n / x.d;
+};
+
+function addFrac(a, b, sign = 1) {
+  const x = toFrac(a);
+  const y = toFrac(b);
+  return makeFrac(x.n * y.d + sign * y.n * x.d, x.d * y.d);
+}
+const subFrac = (a, b) => addFrac(a, b, -1);
+
+function mulFrac(a, b) {
+  const x = toFrac(a);
+  const y = toFrac(b);
+  return makeFrac(x.n * y.n, x.d * y.d);
+}
+
+function divFrac(a, b) {
+  const x = toFrac(a);
+  const y = toFrac(b);
+  if (y.n === 0) throw new Error("Pembagian dengan nol tidak diperbolehkan.");
+  return makeFrac(x.n * y.d, x.d * y.n);
+}
+
+function fmtFrac(v) {
+  const f = toFrac(v);
+  if (f.n === 0) return "0";
+  if (f.d === 1) return String(f.n);
+  return `${f.n}/${f.d}`;
+}
+
+function fmtSqrtFrac(f) {
+  const x = toFrac(f);
+  if (x.n === 0) return "0";
+  const sqrtN = Math.round(Math.sqrt(x.n));
+  const sqrtD = Math.round(Math.sqrt(x.d));
+  if (sqrtN * sqrtN === x.n && sqrtD * sqrtD === x.d) {
+    return fmtFrac(makeFrac(sqrtN, sqrtD));
+  }
+  return x.d === 1 ? `√(${x.n})` : `√(${x.n}/${x.d})`;
+}
+
+const clean = (v) => toFrac(v);
+const fmtNum = (v) => fmtFrac(v);
+const fmtMat = (M) =>
+  M.map((r) => "[ " + r.map((v) => fmtFrac(v).padStart(9)).join(" ") + " ]").join("\n");
+
+/* ================= STATE ================= */
 const state = {
   mode: "ekspresi",
   matrices: [
@@ -92,7 +201,7 @@ const MODE_INFO = {
   },
   obe: {
     title: "3. Aturan OBE (RREF)",
-    desc: "Reduksi matriks langkah demi langkah dengan operasi baris elementer."
+    desc: "Reduksi matriks langkah demi langkah dengan operasi baris elementer (pecahan eksak)."
   },
   spl: {
     title: "4. Resolusi SPL (Ax = b)",
@@ -108,7 +217,7 @@ const MODE_INFO = {
   },
   norma: {
     title: "7. Norma Vektor",
-    desc: "Hitung panjang vektor ||v|| = √(x² + y² + z² + ...) beserta rincian kuadrat dan penjumlahannya."
+    desc: "Hitung panjang vektor ||v|| = √(x² + y² + z² + ...) dalam bentuk pecahan/akar eksak."
   },
   titik: {
     title: "8. Jangkauan Titik",
@@ -116,6 +225,7 @@ const MODE_INFO = {
   }
 };
 
+/* ================= RENDER ABOUT & LEARNING ================= */
 function renderAboutUs() {
   const container = document.getElementById("memberList");
   if (!container) return;
@@ -157,20 +267,24 @@ function renderLearning() {
   ).join("");
 }
 
+/* ================= PARSE & WORKSPACE ================= */
 function parseAngka(str) {
   const s = String(str ?? "0").trim().replace(",", ".");
-  if (!s) return 0;
+  if (!s) return makeFrac(0, 1);
   if (s.includes("/")) {
     const parts = s.split("/");
     if (parts.length === 2) {
-      const a = parseFloat(parts[0]);
-      const b = parseFloat(parts[1]);
-      if (!Number.isNaN(a) && !Number.isNaN(b) && b !== 0) return a / b;
+      const a = Number(parts[0].trim());
+      const b = Number(parts[1].trim());
+      if (!Number.isNaN(a) && !Number.isNaN(b) && b !== 0) {
+        return makeFrac(a, b);
+      }
     }
+    throw new Error(`Pecahan "${str}" tidak valid.`);
   }
-  const val = parseFloat(s);
+  const val = Number(s);
   if (Number.isNaN(val)) throw new Error(`Nilai "${str}" bukan angka yang valid.`);
-  return val;
+  return toFrac(val);
 }
 
 function resizeData(oldData, newRows, newCols) {
@@ -191,8 +305,11 @@ function syncDynamicMatricesFromDOM() {
       for (let j = 0; j < m.cols; j++) {
         const el = document.querySelector(`.cell-input[data-group="dyn_${m.name}"][data-row="${i}"][data-col="${j}"]`);
         if (el) {
-          const parsed = parseFloat(el.value.replace(",", "."));
-          m.data[i][j] = Number.isNaN(parsed) ? 0 : parsed;
+          try {
+            m.data[i][j] = fmtFrac(parseAngka(el.value));
+          } catch (_) {
+            m.data[i][j] = 0;
+          }
         }
       }
     }
@@ -307,14 +424,12 @@ function renderWorkspace() {
       inpR.min = 1;
       inpR.max = 6;
       inpR.value = mat.rows;
-      inpR.title = "Jumlah baris";
 
       const inpC = document.createElement("input");
       inpC.type = "number";
       inpC.min = 1;
       inpC.max = 6;
       inpC.value = mat.cols;
-      inpC.title = "Jumlah kolom";
 
       const updateOrdo = () => {
         syncDynamicMatricesFromDOM();
@@ -335,7 +450,6 @@ function renderWorkspace() {
         delBtn.type = "button";
         delBtn.className = "btn-remove-mat";
         delBtn.textContent = "✕";
-        delBtn.title = `Hapus Matriks ${mat.name}`;
         delBtn.addEventListener("click", () => hapusMatriksDinamis(mat.name));
         ordoBox.appendChild(delBtn);
       }
@@ -472,16 +586,12 @@ function fillValues(idPrefix, data) {
   });
 }
 
-const EPS = 1e-10;
-const clean = (v) => (Math.abs(v) < EPS ? 0 : Number(v.toFixed(6)));
-const fmtNum = (v) => (Math.abs(v) < EPS ? "0" : Number(v.toFixed(4)).toString());
-const fmtMat = (M) => M.map((r) => "[ " + r.map((v) => fmtNum(v).padStart(7)).join(" ") + " ]").join("\n");
-
+/* ================= OPERASI MATRIKS PECAHAN ================= */
 function matAdd(A, B, sign = 1) {
   if (A.length !== B.length || A[0].length !== B[0].length) {
     throw new Error(`Ordo tidak sama: (${A.length}×${A[0].length}) tidak bisa ${sign > 0 ? "dijumlahkan" : "dikurangkan"} dengan (${B.length}×${B[0].length}).`);
   }
-  return A.map((row, i) => row.map((v, j) => clean(v + sign * B[i][j])));
+  return A.map((row, i) => row.map((v, j) => addFrac(v, B[i][j], sign)));
 }
 
 function matMul(A, B) {
@@ -489,19 +599,21 @@ function matMul(A, B) {
     throw new Error(`Ordo tidak cocok untuk perkalian: kolom matriks kiri (${A[0].length}) ≠ baris matriks kanan (${B.length}).`);
   }
   const m = A.length, n = A[0].length, p = B[0].length;
-  const C = Array.from({ length: m }, () => Array(p).fill(0));
+  const C = Array.from({ length: m }, () => Array.from({ length: p }, () => makeFrac(0, 1)));
   const rincian = [];
+
   for (let i = 0; i < m; i++) {
     const barisItems = [];
     for (let j = 0; j < p; j++) {
-      let sum = 0;
+      let sum = makeFrac(0, 1);
       const suku = [];
       for (let k = 0; k < n; k++) {
-        sum += A[i][k] * B[k][j];
-        suku.push(`(${fmtNum(A[i][k])}×${fmtNum(B[k][j])})`);
+        const prod = mulFrac(A[i][k], B[k][j]);
+        sum = addFrac(sum, prod, 1);
+        suku.push(`(${fmtFrac(A[i][k])}×${fmtFrac(B[k][j])})`);
       }
-      C[i][j] = clean(sum);
-      barisItems.push(`${suku.join(" + ")} = ${fmtNum(C[i][j])}`);
+      C[i][j] = sum;
+      barisItems.push(`${suku.join(" + ")} = ${fmtFrac(C[i][j])}`);
     }
     rincian.push(`<div class="step-detail-list"><strong>b${i + 1}:</strong> ${barisItems.join("   |   ")}</div>`);
   }
@@ -509,8 +621,8 @@ function matMul(A, B) {
 }
 
 function matTranspose(A) {
-  const res = A[0].map((_, j) => A.map((row) => clean(row[j])));
-  const rincian = res.map((row, idx) => `Baris ${idx + 1} pada Aᵀ ← Kolom ${idx + 1} pada A: [ ${row.map(fmtNum).join(", ")} ]`);
+  const res = A[0].map((_, j) => A.map((row) => toFrac(row[j])));
+  const rincian = res.map((row, idx) => `Baris ${idx + 1} pada Aᵀ ← Kolom ${idx + 1} pada A: [ ${row.map(fmtFrac).join(", ")} ]`);
   return { result: res, rincian };
 }
 
@@ -519,29 +631,31 @@ function matDet(A) {
   if (n !== A[0].length) throw new Error(`Determinan hanya untuk matriks persegi (ordo saat ini ${n}×${A[0].length}).`);
   if (n === 2) {
     const [[a, b], [c, d]] = A;
-    return clean(a * d - b * c);
+    return subFrac(mulFrac(a, d), mulFrac(b, c));
   }
-  const M = A.map((r) => [...r]);
-  let det = 1;
+  const M = A.map((r) => r.map(toFrac));
+  let det = makeFrac(1, 1);
   for (let i = 0; i < n; i++) {
     let pivot = i;
-    while (pivot < n && Math.abs(M[pivot][i]) < EPS) pivot++;
-    if (pivot === n) return 0;
+    while (pivot < n && isZeroFrac(M[pivot][i])) pivot++;
+    if (pivot === n) return makeFrac(0, 1);
     if (pivot !== i) {
       [M[i], M[pivot]] = [M[pivot], M[i]];
-      det *= -1;
+      det = mulFrac(det, makeFrac(-1, 1));
     }
-    det *= M[i][i];
+    det = mulFrac(det, M[i][i]);
     for (let r = i + 1; r < n; r++) {
-      const f = M[r][i] / M[i][i];
-      for (let c = i; c < n; c++) M[r][c] -= f * M[i][c];
+      const f = divFrac(M[r][i], M[i][i]);
+      for (let c = i; c < n; c++) {
+        M[r][c] = subFrac(M[r][c], mulFrac(f, M[i][c]));
+      }
     }
   }
-  return clean(det);
+  return det;
 }
 
 function runOBE(matrix) {
-  const A = matrix.map((r) => r.map((v) => clean(v)));
+  const A = matrix.map((r) => r.map(toFrac));
   const rows = A.length, cols = A[0].length;
   let lead = 0, no = 1;
   const steps = [{ judul: "Matriks Awal", penjelasan: `Ordo ${rows}×${cols}`, matriks: fmtMat(A) }];
@@ -549,7 +663,7 @@ function runOBE(matrix) {
   for (let r = 0; r < rows; r++) {
     if (lead >= cols) break;
     let i = r;
-    while (Math.abs(A[i][lead]) < EPS) {
+    while (isZeroFrac(A[i][lead])) {
       i++;
       if (i === rows) {
         i = r;
@@ -565,21 +679,23 @@ function runOBE(matrix) {
       steps.push({ judul: `Langkah ${no++}: B${r + 1} ↔ B${i + 1}`, penjelasan: `Tukar baris ${r + 1} dengan baris ${i + 1}.`, matriks: fmtMat(A) });
     }
     const piv = A[r][lead];
-    if (Math.abs(piv - 1) > EPS) {
-      A[r] = A[r].map((v) => clean(v / piv));
+    if (fracToNum(piv) !== 1) {
+      A[r] = A[r].map((v) => divFrac(v, piv));
       steps.push({
-        judul: `Langkah ${no++}: B${r + 1} / (${fmtNum(piv)})`,
+        judul: `Langkah ${no++}: B${r + 1} / (${fmtFrac(piv)})`,
         penjelasan: `Skalakan baris ${r + 1} agar elemen utama menjadi 1.`,
         matriks: fmtMat(A)
       });
     }
     for (let k = 0; k < rows; k++) {
-      if (k !== r && Math.abs(A[k][lead]) > EPS) {
+      if (k !== r && !isZeroFrac(A[k][lead])) {
         const f = A[k][lead];
-        A[k] = A[k].map((v, col) => clean(v - f * A[r][col]));
-        const tanda = f >= 0 ? "-" : "+";
+        A[k] = A[k].map((v, col) => subFrac(v, mulFrac(f, A[r][col])));
+        const isPos = fracToNum(f) >= 0;
+        const tanda = isPos ? "-" : "+";
+        const absF = isPos ? f : mulFrac(f, makeFrac(-1, 1));
         steps.push({
-          judul: `Langkah ${no++}: B${k + 1} ${tanda} (${fmtNum(Math.abs(f))})B${r + 1}`,
+          judul: `Langkah ${no++}: B${k + 1} ${tanda} (${fmtFrac(absF)})B${r + 1}`,
           penjelasan: `Eliminasi baris ${k + 1} menggunakan baris ${r + 1}.`,
           matriks: fmtMat(A)
         });
@@ -595,11 +711,14 @@ function matInverse(A) {
   const n = A.length;
   if (n !== A[0].length) throw new Error(`Invers hanya untuk matriks persegi (ordo saat ini ${n}×${A[0].length}).`);
   const det = matDet(A);
-  if (Math.abs(det) < EPS) throw new Error("Determinan = 0 (matriks singular), sehingga invers tidak ada.");
-  const aug = A.map((row, i) => [...row, ...Array.from({ length: n }, (_, j) => (i === j ? 1 : 0))]);
+  if (isZeroFrac(det)) throw new Error("Determinan = 0 (matriks singular), sehingga invers tidak ada.");
+  const aug = A.map((row, i) => [
+    ...row.map(toFrac),
+    ...Array.from({ length: n }, (_, j) => (i === j ? makeFrac(1, 1) : makeFrac(0, 1)))
+  ]);
   const { rref, steps } = runOBE(aug);
   const inv = rref.map((row) => row.slice(n));
-  steps.unshift({ judul: "Cek Determinan", penjelasan: `det|A| = ${fmtNum(det)} ≠ 0 (memiliki invers).` });
+  steps.unshift({ judul: "Cek Determinan", penjelasan: `det|A| = ${fmtFrac(det)} ≠ 0 (memiliki invers).` });
   steps.push({ judul: "Matriks Invers A⁻¹ (Sisi Kanan [I | A⁻¹])", penjelasan: "", matriks: fmtMat(inv) });
   return { inv, steps };
 }
@@ -727,7 +846,7 @@ function evaluateMatrixExpression(exprRaw, env) {
     if (tok.type === "MAT") {
       pos++;
       if (!env[tok.name]) throw new Error(`Matriks ${tok.name} belum dibuat.`);
-      return { val: env[tok.name], label: tok.name, isScalar: false };
+      return { val: env[tok.name].map((r) => r.map(toFrac)), label: tok.name, isScalar: false };
     }
     if (tok.type === "DET") {
       pos++;
@@ -737,7 +856,7 @@ function evaluateMatrixExpression(exprRaw, env) {
       if (expanded[pos]?.type !== "RPAREN") throw new Error("Kurung tutup ')' pada det(...) kurang.");
       pos++;
       const d = matDet(inner.val);
-      steps.push({ judul: `Langkah ${stepNo++}: Determinan det|${inner.label}|`, penjelasan: `det|${inner.label}| = ${fmtNum(d)}` });
+      steps.push({ judul: `Langkah ${stepNo++}: Determinan det|${inner.label}|`, penjelasan: `det|${inner.label}| = ${fmtFrac(d)}` });
       return { val: d, label: `det|${inner.label}|`, isScalar: true };
     }
     if (tok.type === "LPAREN") {
@@ -753,7 +872,7 @@ function evaluateMatrixExpression(exprRaw, env) {
   const finalRes = parseExpr();
   if (pos < expanded.length) throw new Error("Format ekspresi tidak valid.");
   if (finalRes.isScalar) {
-    steps.push({ judul: "Hasil Akhir", penjelasan: `Nilai = ${fmtNum(finalRes.val)}` });
+    steps.push({ judul: "Hasil Akhir", penjelasan: `Nilai = ${fmtFrac(finalRes.val)}` });
   } else {
     steps.push({
       judul: `Hasil Akhir (${finalRes.val.length}×${finalRes.val[0].length})`,
@@ -767,92 +886,106 @@ function evaluateMatrixExpression(exprRaw, env) {
 function hitungLokal(payload) {
   if (payload.mode === "ekspresi") return evaluateMatrixExpression(payload.expression, payload.matrices);
   if (payload.mode === "transpose") {
-    const { result, rincian } = matTranspose(payload.A);
+    const A = payload.A.map((r) => r.map(toFrac));
+    const { result, rincian } = matTranspose(A);
     return [
-      { judul: `Matriks Awal A (${payload.A.length}×${payload.A[0].length})`, penjelasan: "", matriks: fmtMat(payload.A) },
+      { judul: `Matriks Awal A (${A.length}×${A[0].length})`, penjelasan: "", matriks: fmtMat(A) },
       { judul: `Langkah Transpose Aᵀ (${result.length}×${result[0].length})`, penjelasan: rincian.join("<br>"), matriks: fmtMat(result) }
     ];
   }
-  if (payload.mode === "obe") return runOBE(payload.A).steps;
-  if (payload.mode === "invers") return matInverse(payload.A).steps;
+  if (payload.mode === "obe") return runOBE(payload.A.map((r) => r.map(toFrac))).steps;
+  if (payload.mode === "invers") return matInverse(payload.A.map((r) => r.map(toFrac))).steps;
   if (payload.mode === "spl") {
-    const A = payload.A, b = payload.b;
+    const A = payload.A.map((r) => r.map(toFrac));
+    const b = payload.b.map(toFrac);
     const aug = A.map((r, i) => [...r, b[i]]);
     const { rref, steps } = runOBE(aug);
     const n = A[0].length;
-    const rankA = rref.filter((r) => r.slice(0, n).some((v) => Math.abs(v) > EPS)).length;
-    const rankAug = rref.filter((r) => r.some((v) => Math.abs(v) > EPS)).length;
+    const rankA = rref.filter((r) => r.slice(0, n).some((v) => !isZeroFrac(v))).length;
+    const rankAug = rref.filter((r) => r.some((v) => !isZeroFrac(v))).length;
     if (rankA < rankAug) steps.push({ judul: "Kesimpulan SPL", penjelasan: "Tidak ada solusi (SPL inkonsisten)." });
     else if (rankA < n) steps.push({ judul: "Kesimpulan SPL", penjelasan: `Solusi tak hingga (derajat kebebasan = ${n - rankA}).` });
     else {
-      const sol = Array.from({ length: n }, (_, i) => `x${i + 1} = ${fmtNum(rref[i][n])}`).join(", ");
+      const sol = Array.from({ length: n }, (_, i) => `x${i + 1} = ${fmtFrac(rref[i][n])}`).join(", ");
       steps.push({ judul: "Solusi Tunggal SPL", penjelasan: sol });
     }
     return steps;
   }
   if (payload.mode === "cramer") {
-    const A = payload.A, b = payload.b, n = A.length;
+    const A = payload.A.map((r) => r.map(toFrac));
+    const b = payload.b.map(toFrac);
+    const n = A.length;
     if (n !== A[0].length) throw new Error("Aturan Cramer hanya berlaku untuk matriks koefisien persegi.");
     const detA = matDet(A);
-    if (Math.abs(detA) < EPS) throw new Error("det|A| = 0, Aturan Cramer tidak memberikan solusi tunggal.");
-    const steps = [{ judul: "Langkah 1: Determinan Utama", penjelasan: `det|A| = ${fmtNum(detA)}`, matriks: fmtMat(A) }];
+    if (isZeroFrac(detA)) throw new Error("det|A| = 0, Aturan Cramer tidak memberikan solusi tunggal.");
+    const steps = [{ judul: "Langkah 1: Determinan Utama", penjelasan: `det|A| = ${fmtFrac(detA)}`, matriks: fmtMat(A) }];
     for (let i = 0; i < n; i++) {
       const Ai = A.map((r, rowIdx) => r.map((v, colIdx) => (colIdx === i ? b[rowIdx] : v)));
       const detAi = matDet(Ai);
+      const xi = divFrac(detAi, detA);
       steps.push({
         judul: `x${i + 1} = det|A${i + 1}| / det|A| (Kolom ${i + 1} diganti b)`,
-        penjelasan: `det|A${i + 1}| = ${fmtNum(detAi)} → x${i + 1} = ${fmtNum(detAi)} / ${fmtNum(detA)} = ${fmtNum(detAi / detA)}`,
+        penjelasan: `det|A${i + 1}| = ${fmtFrac(detAi)} → x${i + 1} = ${fmtFrac(detAi)} / ${fmtFrac(detA)} = ${fmtFrac(xi)}`,
         matriks: fmtMat(Ai)
       });
     }
     return steps;
   }
   if (payload.mode === "norma") {
-    const v = payload.v;
-    const sumSq = v.reduce((s, x) => s + x * x, 0);
-    const l2 = Math.sqrt(sumSq);
-    const sqText = v.map((x) => `${fmtNum(x)}²`).join(" + ");
-    const valText = v.map((x) => fmtNum(x * x)).join(" + ");
+    const v = payload.v.map(toFrac);
+    const sumSq = v.reduce((s, x) => addFrac(s, mulFrac(x, x), 1), makeFrac(0, 1));
+    const sqText = v.map((x) => `(${fmtFrac(x)})²`).join(" + ");
+    const valText = v.map((x) => fmtFrac(mulFrac(x, x))).join(" + ");
     return [
-      { judul: "Vektor v", penjelasan: `Komponen: [ ${v.map(fmtNum).join(", ")} ]` },
+      { judul: "Vektor v", penjelasan: `Komponen: [ ${v.map(fmtFrac).join(", ")} ]` },
       {
         judul: "Perhitungan Norma Vektor ||v||",
-        penjelasan: `||v|| = √(${sqText}) = √(${valText}) = √(${fmtNum(sumSq)}) ≈ ${fmtNum(l2)}`
+        penjelasan: `||v|| = √(${sqText}) = √(${valText}) = ${fmtSqrtFrac(sumSq)}`
       }
     ];
   }
   if (payload.mode === "titik") {
-    const pts = payload.points, dim = pts[0].length;
+    const pts = payload.points.map((p) => p.map(toFrac));
+    const dim = pts[0].length;
     const steps = [];
     const rentang = [];
     for (let d = 0; d < dim; d++) {
       const col = pts.map((p) => p[d]);
-      const mn = Math.min(...col), mx = Math.max(...col);
-      rentang.push(`Sumbu ${d + 1}: max (${fmtNum(mx)}) - min (${fmtNum(mn)}) = ${fmtNum(mx - mn)}`);
+      let mn = col[0], mx = col[0];
+      for (const val of col) {
+        if (fracToNum(val) < fracToNum(mn)) mn = val;
+        if (fracToNum(val) > fracToNum(mx)) mx = val;
+      }
+      rentang.push(`Sumbu ${d + 1}: max (${fmtFrac(mx)}) - min (${fmtFrac(mn)}) = ${fmtFrac(subFrac(mx, mn))}`);
     }
     steps.push({ judul: "Rentang Tiap Sumbu", penjelasan: rentang.join("<br>") });
 
-    let maks = 0, pair = null;
+    let maksSq = makeFrac(0, 1), pair = null;
     const jarak = [];
     for (let i = 0; i < pts.length; i++) {
       for (let j = i + 1; j < pts.length; j++) {
-        const selisih = pts[i].map((v, d) => clean(pts[j][d] - v));
-        const kuadrat = selisih.map((s) => clean(s * s));
-        const total = kuadrat.reduce((a, b) => a + b, 0);
-        const dist = Math.sqrt(total);
-        const rinciDiff = selisih.map((s) => `(${fmtNum(s)})²`).join(" + ");
-        const rinciSq = kuadrat.map((q) => fmtNum(q)).join(" + ");
-        jarak.push(`d(P${i + 1}, P${j + 1}) = √(${rinciDiff}) = √(${rinciSq}) = √(${fmtNum(total)}) ≈ ${fmtNum(dist)}`);
-        if (dist > maks) { maks = dist; pair = [i + 1, j + 1]; }
+        const selisih = pts[i].map((v, d) => subFrac(pts[j][d], v));
+        const kuadrat = selisih.map((s) => mulFrac(s, s));
+        const total = kuadrat.reduce((a, b) => addFrac(a, b, 1), makeFrac(0, 1));
+        const rinciDiff = selisih.map((s) => `(${fmtFrac(s)})²`).join(" + ");
+        const rinciSq = kuadrat.map(fmtFrac).join(" + ");
+        jarak.push(`d(P${i + 1}, P${j + 1}) = √(${rinciDiff}) = √(${rinciSq}) = ${fmtSqrtFrac(total)}`);
+        if (fracToNum(total) > fracToNum(maksSq)) {
+          maksSq = total;
+          pair = [i + 1, j + 1];
+        }
       }
     }
-    if (pair) jarak.push(`<strong>Jangkauan jarak maksimum: ${fmtNum(maks)} (antara P${pair[0]} dan P${pair[1]})</strong>`);
+    if (pair) {
+      jarak.push(`<strong>Jangkauan jarak maksimum: ${fmtSqrtFrac(maksSq)} (antara P${pair[0]} dan P${pair[1]})</strong>`);
+    }
     steps.push({ judul: "Jarak Antar Titik (d)", penjelasan: jarak.join("<br>") });
     return steps;
   }
   throw new Error("Mode tidak dikenal.");
 }
 
+/* ================= CONTOH & HITUNG ================= */
 function isiContoh() {
   if (state.mode === "ekspresi") {
     state.matrices = [
@@ -931,23 +1064,16 @@ async function hitung() {
       bodyData.points = readMatrix("pts", state.numPoints, state.dimPoints);
     }
 
-    try {
-      const res = await fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(bodyData)
-      });
-      const data = await res.json();
-      renderOutput(data);
-    } catch (_) {
-      const steps = hitungLokal(bodyData);
-      renderOutput({ steps });
-    }
+    // Pakai perhitungan pecahan lokal agar konsisten tanpa desimal;
+    // jika ingin tetap memanggil backend, aktifkan fetch dan lewatkan hasilnya ke hitungLokal/toFrac.
+    const steps = hitungLokal(bodyData);
+    renderOutput({ steps });
   } catch (err) {
     renderOutput({ error: err.message });
   }
 }
 
+/* ================= BACKGROUND & NAVIGASI ================= */
 const RUMUS_DAN_SIMBOL = [
   "det|A| = ad - bc",
   "Aᵀ(A + B)",
@@ -983,7 +1109,8 @@ function initMathBackgroundAnimation() {
   document.querySelectorAll(".math-bg-layer").forEach((el) => el.remove());
 
   const isHome = document.body.dataset.page === "home";
-  const jumlahItem = isHome ? 38 : 26;
+  const isMobile = document.body.dataset.device === "mobile";
+  const jumlahItem = isHome ? (isMobile ? 20 : 38) : (isMobile ? 12 : 26);
 
   const layer = document.createElement("div");
   layer.className = "math-bg-layer";
@@ -997,9 +1124,9 @@ function initMathBackgroundAnimation() {
     const leftPct = Math.random() * 95;
     const duration = 11 + Math.random() * 15;
     const delay = -(Math.random() * duration);
-    const fontSize = (isHome ? 0.9 : 0.8) + Math.random() * 1.05;
-    const driftX = (Math.random() * 100 - 50).toFixed(1) + "px";
-    const rot = (Math.random() * 30 - 15).toFixed(1) + "deg";
+    const fontSize = (isHome ? 0.85 : 0.78) + Math.random() * 0.95;
+    const driftX = (Math.random() * 80 - 40).toFixed(1) + "px";
+    const rot = (Math.random() * 24 - 12).toFixed(1) + "deg";
 
     el.style.left = `${leftPct}%`;
     el.style.fontSize = `${fontSize.toFixed(2)}rem`;
@@ -1041,7 +1168,6 @@ if (page === "about") {
 initMathBackgroundAnimation();
 
 function initSmoothNavigation() {
-  // Animasi masuk saat halaman dimuat
   document.body.classList.add("page-entering");
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
@@ -1050,13 +1176,11 @@ function initSmoothNavigation() {
     });
   });
 
-  // Reset status jika halaman dibuka kembali dari bfcache browser (tombol Back/Forward)
   window.addEventListener("pageshow", () => {
     document.body.classList.remove("page-leaving", "page-entering");
     document.body.classList.add("page-entered");
   });
 
-  // Transisi smooth saat klik link ke halaman lain (termasuk Home / index.html)
   document.querySelectorAll("a[href]").forEach((link) => {
     link.addEventListener("click", (e) => {
       const href = link.getAttribute("href");
@@ -1080,7 +1204,7 @@ function initSmoothNavigation() {
 
       setTimeout(() => {
         window.location.href = href;
-      }, 220);
+      }, 200);
     });
   });
 }
@@ -1089,7 +1213,9 @@ function initCollapsibleSidebar() {
   const sidebar = document.querySelector(".sidebar");
   if (!sidebar) return;
 
-  const isMobile = () => window.matchMedia("(max-width: 900px)").matches;
+  const isMobileDevice =
+    document.body.dataset.device === "mobile" ||
+    window.matchMedia("(max-width: 900px)").matches;
 
   let backdrop = document.querySelector(".sidebar-backdrop");
   if (!backdrop) {
@@ -1110,7 +1236,7 @@ function initCollapsibleSidebar() {
   const toggleBtn = document.getElementById("btnToggleSidebar");
 
   function setSidebarState(open) {
-    if (isMobile()) {
+    if (isMobileDevice) {
       document.body.classList.toggle("sidebar-drawer-open", open);
       document.body.classList.remove("sidebar-collapsed");
     } else {
@@ -1120,54 +1246,38 @@ function initCollapsibleSidebar() {
     if (toggleBtn) {
       toggleBtn.setAttribute("aria-expanded", String(open));
     }
-    // Picu reflow ringan agar grid kartu/tabel ikut menyesuaikan posisi dengan mulus
-    requestAnimationFrame(() => {
-      window.dispatchEvent(new Event("resize-layout"));
-    });
   }
 
   function isSidebarOpen() {
-    if (isMobile()) {
-      return document.body.classList.contains("sidebar-drawer-open");
-    }
-    return !document.body.classList.contains("sidebar-collapsed");
+    return isMobileDevice
+      ? document.body.classList.contains("sidebar-drawer-open")
+      : !document.body.classList.contains("sidebar-collapsed");
   }
 
-  setSidebarState(!isMobile());
+  setSidebarState(!isMobileDevice);
 
   toggleBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
     setSidebarState(!isSidebarOpen());
   });
 
-  backdrop.addEventListener("click", () => {
-    setSidebarState(false);
-  });
+  backdrop.addEventListener("click", () => setSidebarState(false));
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && isSidebarOpen()) {
-      setSidebarState(false);
-    }
+    if (e.key === "Escape" && isSidebarOpen()) setSidebarState(false);
   });
 
-  let startX = 0;
-  let startY = 0;
-  let tracking = false;
-  let fromEdge = false;
-
-  function onPointerDown(x, y, edge) {
+  let startX = 0, startY = 0, tracking = false, fromEdge = false;
+  const onDown = (x, y, edge) => {
     startX = x;
     startY = y;
     tracking = true;
     fromEdge = edge;
-  }
-
-  function onPointerMove(x, y) {
+  };
+  const onMove = (x, y) => {
     if (!tracking) return;
-    const dx = x - startX;
-    const dy = y - startY;
+    const dx = x - startX, dy = y - startY;
     if (Math.abs(dy) > Math.abs(dx) * 1.2) return;
-
     if (!isSidebarOpen() && (fromEdge || startX <= 36) && dx > 55) {
       setSidebarState(true);
       tracking = false;
@@ -1175,72 +1285,29 @@ function initCollapsibleSidebar() {
       setSidebarState(false);
       tracking = false;
     }
-  }
-
-  function onPointerUp() {
+  };
+  const onUp = () => {
     tracking = false;
     fromEdge = false;
-  }
+  };
 
   swipeZone.addEventListener("touchstart", (e) => {
     const t = e.touches[0];
-    if (t) onPointerDown(t.clientX, t.clientY, true);
+    if (t) onDown(t.clientX, t.clientY, true);
   }, { passive: true });
 
   document.addEventListener("touchstart", (e) => {
     const t = e.touches[0];
-    if (t) onPointerDown(t.clientX, t.clientY, t.clientX <= 36);
+    if (t) onDown(t.clientX, t.clientY, t.clientX <= 36);
   }, { passive: true });
 
   document.addEventListener("touchmove", (e) => {
     const t = e.touches[0];
-    if (t) onPointerMove(t.clientX, t.clientY);
+    if (t) onMove(t.clientX, t.clientY);
   }, { passive: true });
 
-  document.addEventListener("touchend", onPointerUp);
-
-  document.addEventListener("pointerdown", (e) => {
-    if (e.pointerType === "mouse" && e.button === 0) {
-      onPointerDown(e.clientX, e.clientY, e.clientX <= 24);
-    }
-  });
-
-  document.addEventListener("pointermove", (e) => {
-    if (e.pointerType === "mouse" && tracking) {
-      onPointerMove(e.clientX, e.clientY);
-    }
-  });
-
-  document.addEventListener("pointerup", onPointerUp);
-
-  window.addEventListener("resize", () => {
-    setSidebarState(!isMobile());
-  });
+  document.addEventListener("touchend", onUp);
 }
-
-  function ensureSidebarToggleButton() {
-    if (document.getElementById("btnToggleSidebar")) return;
-
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.id = "btnToggleSidebar";
-    btn.className = "btn btn-ghost sidebar-toggle-btn";
-    btn.setAttribute("aria-label", "Buka atau tutup navigasi");
-    btn.setAttribute("aria-expanded", "true");
-    btn.innerHTML = "☰ Menu";
-
-    const topbar = document.querySelector(".topbar");
-    if (topbar) {
-      topbar.insertBefore(btn, topbar.firstChild);
-    } else {
-      btn.style.position = "fixed";
-      btn.style.top = "16px";
-      btn.style.left = "16px";
-      btn.style.zIndex = "45";
-      document.body.appendChild(btn);
-    }
-  }
 
 initSmoothNavigation();
 initCollapsibleSidebar();
-
